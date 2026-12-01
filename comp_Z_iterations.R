@@ -52,7 +52,7 @@ run_comparison <- function() {
   log_lambda <- log(lambda)
   M <- c(10^4L, 10^5L, 10^5L, 3 * 10^5L)
   initial_k <- 0L
-  prec <- 128L
+  prec <- 64L
   eps <- 2^-52
 
   # Combine both error checks per index into ONE parallel task
