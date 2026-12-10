@@ -275,9 +275,18 @@ fit_comp <- function(
 }
 
 # ---------------- Fixed Truncation ----------------
-res_fixed <- fit_comp(
+res_fixed_100 <- fit_comp(
   method = "fixed",
-  fixed = fixed_n,
+  fixed = 100L,
+  iterations = iterations,
+  seed = seed,
+  chains = chains,
+  cores = cores
+)
+
+res_fixed_3300 <- fit_comp(
+  method = "fixed",
+  fixed = 3300L,
   iterations = iterations,
   seed = seed,
   chains = chains,
@@ -307,7 +316,8 @@ res_bounding <- fit_comp(
 )
 
 results <- list(
-  res_fixed,
+  res_fixed_100,
+  res_fixed_3300,
   res_stt,
   res_bounding
 )
