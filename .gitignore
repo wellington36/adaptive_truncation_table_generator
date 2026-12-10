@@ -5,6 +5,7 @@ __pycache__
 sandbox*
 
 figures
+results
 comp_moments_results
 hyperpoisson_numbids_results
 
