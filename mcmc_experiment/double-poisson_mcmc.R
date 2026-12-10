@@ -8,7 +8,6 @@ suppressPackageStartupMessages({
 })
 
 # ---------------- MCMC settings ----------------
-
 iterations <- 5000L
 max_iters <- 10000L
 eps <- 2^(-52)
@@ -18,12 +17,10 @@ chains <- 4L
 cores <- min(chains, parallel::detectCores())
 
 # ---------------- RStan options ----------------
-
 rstan_options(auto_write = TRUE)
 options(mc.cores = cores)
 
 # ---------------- Read data ----------------
-
 data_raw <- read_csv(
   "data/fertility.csv",
   show_col_types = FALSE
@@ -32,7 +29,6 @@ data_raw <- read_csv(
 print(data_raw)
 
 # ---------------- Validate raw data ----------------
-
 stopifnot(
   "children" %in% names(data_raw),
   is.numeric(data_raw$children),
@@ -43,7 +39,6 @@ stopifnot(
 )
 
 # ---------------- Aggregate data ----------------
-
 data_df <- data_raw %>%
   count(children, name = "frequency") %>%
   rename(count = children) %>%
@@ -52,7 +47,6 @@ data_df <- data_raw %>%
 print(data_df)
 
 # ---------------- Validate input ----------------
-
 stopifnot(
   all(is.finite(data_df$count)),
   all(is.finite(data_df$frequency)),
@@ -82,7 +76,6 @@ cat(
 )
 
 stan_models <- list(
-
   approx = rstan::stan_model(
     file = "stan/double-poisson_approx.stan"
   ),
@@ -122,15 +115,12 @@ fit_double_poisson <- function(
   )
 
   # ---------------- Prepare Stan data ----------------
-
   stan_data <- base_data
 
   if (method == "approx") {
-
     method_label <- "Approximate"
 
   } else if (method == "fixed") {
-
     stan_data$FIXED <- as.integer(fixed)
 
     method_label <- paste0("Fixed-", fixed)
@@ -150,7 +140,6 @@ fit_double_poisson <- function(
   cat("\nFitting method:", method_label, "\n")
 
   # ---------------- Fit the model ----------------
-
   sampling_time <- system.time({
 
     fit <- rstan::sampling(
@@ -171,7 +160,6 @@ fit_double_poisson <- function(
   })
 
   # ---------------- Posterior statistics ----------------
-
   parameters <- c("mu", "phi", "n")
 
   print(fit, pars = parameters)
@@ -190,7 +178,6 @@ fit_double_poisson <- function(
   ]
 
   # ---------------- Computational time ----------------
-
   chain_times <- rstan::get_elapsed_time(fit)
 
   avg_time_min <- mean(
@@ -220,17 +207,11 @@ fit_double_poisson <- function(
   }
 
   # ---------------- Posterior summary table ----------------
-
   summary_table <- data.frame(
-
     Method = method_label,
-
     Parameter = parameters,
-
     Mean = posterior_stats$mean,
-
     Median = posterior_stats$`50%`,
-
     `95% BCI` = paste0(
       "[",
       round(posterior_stats$`2.5%`, 3),
@@ -238,21 +219,15 @@ fit_double_poisson <- function(
       round(posterior_stats$`97.5%`, 3),
       "]"
     ),
-
     `Posterior SD` = posterior_stats$sd,
-
     MCSE = posterior_stats$se_mean,
-
     `ESS/minute` = ess_per_minute,
-
     Rhat = posterior_stats$Rhat,
-
     check.names = FALSE,
     row.names = NULL
   )
 
   # ---------------- MCMC diagnostics ----------------
-
   rstan::check_hmc_diagnostics(fit)
 
   sampler_params <- rstan::get_sampler_params(
@@ -273,60 +248,37 @@ fit_double_poisson <- function(
   ))
 
   # ---------------- Truncation statistics ----------------
-
   n_draws <- rstan::extract(
     fit,
     pars = "n"
   )$n
 
   truncation_stats <- data.frame(
-
     Method = method_label,
-
     Minimum = min(n_draws),
-
     Mean = mean(n_draws),
-
     Median = median(n_draws),
-
     SD = sd(n_draws),
-
     Q95 = unname(quantile(n_draws, 0.95)),
-
     Q99 = unname(quantile(n_draws, 0.99)),
-
     Maximum = max(n_draws),
-
     check.names = FALSE
   )
 
   # ---------------- Computational summary ----------------
-
   computational_stats <- data.frame(
-
     Method = method_label,
-
     `Average chain time (min)` = avg_time_min,
-
     `Wall-clock time (min)` = wall_time_min,
-
-    `ESS/minute (mu)` =
-      ess_per_minute[parameters == "mu"],
-
-    `ESS/minute (phi)` =
-      ess_per_minute[parameters == "phi"],
-
+    `ESS/minute (mu)` = ess_per_minute[parameters == "mu"],
+    `ESS/minute (phi)` = ess_per_minute[parameters == "phi"],
     Divergences = n_divergent,
-
     `Max treedepth hits` = n_max_treedepth,
-
     check.names = FALSE
   )
 
   # ---------------- Check truncation limit ----------------
-
   if (method %in% c("stt", "bounding")) {
-
     if (max(n_draws) >= 0.9 * max_iters) {
 
       warning(
@@ -339,36 +291,24 @@ fit_double_poisson <- function(
   }
 
   # ---------------- Print results ----------------
-
   print(summary_table)
   print(truncation_stats)
   print(computational_stats)
 
   # ---------------- Return results ----------------
-
   return(list(
-
     method = method_label,
-
     fit = fit,
-
     summary_table = summary_table,
-
     truncation_stats = truncation_stats,
-
     computational_stats = computational_stats,
-
     n_draws = n_draws,
-
     chain_times = chain_times,
-
     sampling_time = sampling_time
-
   ))
 }
 
 # ---------------- Analytical approximation ----------------
-
 res_approx <- fit_double_poisson(
   method = "approx",
   iterations = iterations,
@@ -378,7 +318,6 @@ res_approx <- fit_double_poisson(
 )
 
 # ---------------- Fixed Truncation ----------------
-
 res_fixed <- fit_double_poisson(
   method = "fixed",
   fixed = 100L,
@@ -389,7 +328,6 @@ res_fixed <- fit_double_poisson(
 )
 
 # ---------------- Sum-to-Threshold ----------------
-
 res_stt <- fit_double_poisson(
   method = "stt",
   eps = eps,
@@ -401,7 +339,6 @@ res_stt <- fit_double_poisson(
 )
 
 # ---------------- Bounding Pairs ----------------
-
 res_bounding <- fit_double_poisson(
   method = "bounding",
   eps = eps,
@@ -413,7 +350,6 @@ res_bounding <- fit_double_poisson(
 )
 
 # ---------------- Combine results ----------------
-
 results <- list(
   res_approx,
   res_fixed,
@@ -640,11 +576,8 @@ p_posterior <- ggplot(
 print(p_posterior)
 
 # ---------------- Stable log-sum-exp ----------------
-
 log_sum_exp <- function(x) {
-
   m <- max(x)
-
   if (is.infinite(m)) {
     return(m)
   }
@@ -653,13 +586,9 @@ log_sum_exp <- function(x) {
 }
 
 # ---------------- Double Poisson kernel ----------------
-
 log_kernel_dp <- function(mu, phi, k) {
-
   out <- numeric(length(k))
-
   idx <- k > 0
-
   x <- k[idx]
 
   out[idx] <-
@@ -674,9 +603,7 @@ log_kernel_dp <- function(mu, phi, k) {
 }
 
 # ---------------- Consecutive-term ratio ----------------
-
 log_ratio_dp <- function(mu, phi, k) {
-
   if (k == 0) {
     return(phi - 1 + phi * log(mu))
   }
@@ -688,7 +615,6 @@ log_ratio_dp <- function(mu, phi, k) {
 }
 
 # ---------------- Normalising constant ----------------
-
 logZ_dp <- function(
     mu,
     phi,
@@ -849,7 +775,6 @@ M <- sum(frequencies)
 error_results <- map_dfr(
   seq_len(nrow(reference_draws)),
   function(i) {
-
     mu_i <- reference_draws$mu[i]
     phi_i <- reference_draws$phi[i]
 
@@ -876,27 +801,17 @@ error_results <- map_dfr(
         )
 
         data.frame(
-
           Draw = i,
-
           mu = mu_i,
-
           phi = phi_i,
-
           Method = m,
-
           logZ_ref = ref$logZ,
-
           logZ_est = est$logZ,
-
           n = est$n,
-
           logZ_error = est$logZ - ref$logZ,
-
           abs_logZ_error = abs(
             est$logZ - ref$logZ
           ),
-
           abs_ll_error = M * abs(
             est$logZ - ref$logZ
           )
@@ -909,29 +824,19 @@ error_results <- map_dfr(
 error_table <- error_results %>%
   group_by(Method) %>%
   summarise(
-
     Mean_n = mean(n),
-
     Median_n = median(n),
-
     Max_n = max(n),
-
     Mean_abs_logZ_error = mean(abs_logZ_error),
-
     P95_abs_logZ_error = quantile(
       abs_logZ_error, 0.95
     ),
-
     Max_abs_logZ_error = max(abs_logZ_error),
-
     Mean_abs_ll_error = mean(abs_ll_error),
-
     P95_abs_ll_error = quantile(
       abs_ll_error, 0.95
     ),
-
     Max_abs_ll_error = max(abs_ll_error),
-
     .groups = "drop"
   )
 
