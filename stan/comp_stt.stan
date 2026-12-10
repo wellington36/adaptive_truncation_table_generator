@@ -1,77 +1,115 @@
 functions {
-    // term(k) = k*log(lambda) - nu*lgamma(k+1), i.e. log of lambda^k / (k!)^nu
-    real logTerm(real loglamb, real nu, int k) {
-        return k * loglamb - nu * lgamma(k + 1);
+
+  real logFunction(real loglamb, real nu, int n) {
+    return (n - 1) * loglamb - nu * lgamma(n);
+  }
+
+  array[] real infiniteSumToThreshold(
+      real loglamb, real nu, real epsilon, int MAX_ITERS) {
+
+    vector[MAX_ITERS] storeVal;
+
+    real leps = log(epsilon);
+    real log_M_bound = log(0.5);
+    real logZ;
+    real log_r_prev;
+
+    int i = 2;
+    int converged = 0;
+
+    // Initial terms: a_0 and a_1
+    storeVal[1] = logFunction(loglamb, nu, 1);
+    storeVal[2] = logFunction(loglamb, nu, 2);
+
+    while (1) {
+
+      // log(r_{n-1}) = log(a_n / a_{n-1})
+      // Since n = i - 1:
+      log_r_prev = loglamb - nu * log(i - 1.0);
+
+      // STT stopping criterion for L = 0:
+      // a_n <= epsilon and r_{n-1} <= 0.5
+      if (storeVal[i] <= leps &&
+          log_r_prev <= log_M_bound) {
+
+        converged = 1;
+        break;
+      }
+
+      if (i >= MAX_ITERS) {
+        break;
+      }
+
+      i += 1;
+      storeVal[i] = logFunction(loglamb, nu, i);
     }
 
-    array[] real infiniteSumToThreshold(real loglamb, real nu, real L,
-                                        real epsilon, int M, int initial_k) {
-        vector[M] storeVal;          // at most M terms will ever be stored
-        real leps = log(epsilon);
-        real M_bound = (L + 1) / 2;
-        real log_M_bound = log(M_bound);
-        real threshold = leps + log1m(M_bound) - log(M_bound);
-        real logZ;
-        int idx = 1;
-        int k = initial_k;
-        int ratio_ok = 1;
-
-        if (logTerm(loglamb, nu, M) > threshold) {
-            reject("It is not possible to reach the stopping criterion with the given M.");
-        }
-
-        storeVal[1] = logTerm(loglamb, nu, initial_k);
-
-        // The stopping criterion (below threshold) is only valid when the ratio
-        // between consecutive terms doesn't exceed M_bound. Track both, and only
-        // stop the loop once BOTH conditions hold.
-        while ((storeVal[idx] > threshold || ratio_ok == 0) && k < M - 1 + initial_k) {
-            k += 1;
-            idx += 1;
-            storeVal[idx] = logTerm(loglamb, nu, k);
-            ratio_ok = (storeVal[idx] - storeVal[idx - 1]) <= log_M_bound ? 1 : 0;
-        }
-
-        logZ = log_sum_exp(sort_asc(storeVal[:idx]));
-        return {logZ, 1. * (k - initial_k)};
+    // Do not silently return an uncertified approximation
+    if (converged == 0) {
+      reject("Sum-to-threshold did not converge. ",
+             "MAX_ITERS = ", MAX_ITERS,
+             ", loglambda = ", loglamb,
+             ", nu = ", nu);
     }
+
+    // Logarithm of the partial sum
+    logZ = log_sum_exp(sort_asc(storeVal[:i]));
+
+    // Return logZ and number of evaluated summands
+    return {logZ, 1.0 * i};
+  }
 }
 
 data {
-  int<lower=1> N;                // Number of unique counts
-  array[N] int<lower=0> y;       // Counts (0, 1, 2, ...)
-  array[N] int<lower=0> freq;    // Frequencies for each count
-  real eps;
-  int MAX_ITERS;
+  int<lower=1> N;
+  array[N] int<lower=0> y;
+  array[N] int<lower=0> freq;
+
+  real<lower=0> eps;
+  int<lower=2> MAX_ITERS;
+}
+
+transformed data {
+  if (eps <= 0) {
+    reject("eps must be strictly positive.");
+  }
 }
 
 parameters {
-  real mu;              // Mean parameter (mu)
-  real<lower=0> nu;              // Dispersion parameter (nu)
+  real<lower=0> mu;
+  real<lower=0> nu;
 }
 
 transformed parameters {
-  real logZ;                        // Normalization constant
+
+  real logZ;
   real loglamb = nu * log(mu);
-  array[2] real infiniteSTTApproach = infiniteSumToThreshold(loglamb, nu, 0, eps, MAX_ITERS, 0);
-  
+
+  array[2] real infiniteSTTApproach =
+    infiniteSumToThreshold(loglamb, nu, eps, MAX_ITERS);
+
   logZ = infiniteSTTApproach[1];
 }
 
 model {
-  vector[N] log_p;          // Log probabilities for each count
-  // Priors (adjust these based on your knowledge)
-  mu ~ gamma(1, 1);            // Prior for mu
-  nu ~ gamma(0.0625, 0.25);        // Prior for nu
-  //nu ~ normal(0, 1);               // Prior for nu
-  
-  // Compute log probabilities
+
+  vector[N] log_p;
+
+  // Priors
+  mu ~ gamma(1, 1);
+  nu ~ gamma(0.0625, 0.25);
+
+  // Log-likelihood
   for (j in 1:N) {
-    log_p[j] = y[j] * loglamb - nu * lgamma(y[j] + 1) - logZ;
+
+    log_p[j] = y[j] * loglamb
+               - nu * lgamma(y[j] + 1.0)
+               - logZ;
+
     target += freq[j] * log_p[j];
   }
 }
 
-generated quantities{
+generated quantities {
   real n = infiniteSTTApproach[2];
 }
