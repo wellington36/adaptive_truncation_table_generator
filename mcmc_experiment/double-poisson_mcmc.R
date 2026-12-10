@@ -475,6 +475,21 @@ p_ess <- posterior_table %>%
 
 print(p_ess)
 
+computational_table <- bind_rows(
+  lapply(results, function(x) x$computational_stats)
+)
+
+computational_table %>%
+  kable(
+    format = "html",
+    digits = 3,
+    caption = "Double Poisson computational efficiency"
+  ) %>%
+  kable_styling(
+    full_width = FALSE,
+    bootstrap_options = c("striped", "hover")
+  )
+
 p_time <- computational_table %>%
   mutate(
     Method = factor(
