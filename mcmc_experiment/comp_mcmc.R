@@ -9,7 +9,7 @@ suppressPackageStartupMessages({
 # ---------------- MCMC settings ----------------
 iterations <- 5000L
 max_iters <- 10000L
-eps <- 2^(-52)
+eps <- .Machine$double.eps
 seed <- 123L
 fixed_n <- 100L
 
