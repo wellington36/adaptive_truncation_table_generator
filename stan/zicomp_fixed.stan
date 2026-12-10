@@ -1,67 +1,90 @@
 functions {
-    // Log of the unnormalized COM-Poisson mass at count y.
-    real log_kernel(real log_lambda, real nu, int y) {
-        return y * log_lambda - nu * lgamma(y + 1);
+
+  real log_kernel(real log_lambda, real nu, int y) {
+    return y * log_lambda - nu * lgamma(y + 1.0);
+  }
+
+  array[] real sequential(
+      real log_lambda, real nu, int FIXED) {
+
+    vector[FIXED] storeVal;
+    real logZ;
+
+    int i = 1;
+
+    // Initial term: a_0 = 1
+    storeVal[1] = log_kernel(log_lambda, nu, 0);
+
+    while (i < FIXED) {
+
+      i += 1;
+
+      storeVal[i] = log_kernel(log_lambda, nu, i - 1);
     }
 
-    real sequential(real log_lambda, real nu, int max_iters) {
-        vector[max_iters + 1] log_terms;
+    // Logarithm of the partial sum
+    logZ = log_sum_exp(sort_asc(storeVal[:i]));
 
-        log_terms[1] = 0;  // n = 0
-
-        for (n in 1:max_iters)
-            log_terms[n + 1] = log_kernel(log_lambda, nu, n);
-
-        return log_sum_exp(log_terms);
-    }
+    // Return logZ and number of evaluated summands
+    return {logZ, 1.0 * i};
+  }
 }
 
 data {
-  int<lower=1> N;             // Number of unique observed counts.
-  array[N] int<lower=0> y;    // Observed count values.
-  array[N] int<lower=0> freq; // Frequency associated with each count.
-  int<lower=2> FIXED;     // Maximum number of terms in Z.
+  int<lower=1> N;
+  array[N] int<lower=0> y;
+  array[N] int<lower=0> freq;
+
+  int<lower=1> FIXED;
 }
 
 parameters {
-  real<lower=0> mu;           // COM-Poisson location parameter.
-  real<lower=0> nu;           // COM-Poisson dispersion parameter.
-  real<lower=0, upper=1> zi;  // Probability of an additional structural zero.
+  real<lower=0> mu;
+  real<lower=0> nu;
+  real<lower=0, upper=1> zi;
 }
 
 transformed parameters {
-  real log_lambda;
-  real log_Z;
 
-  log_lambda = nu * log(mu);
-  log_Z = sequential(log_lambda, nu, FIXED);
+  real log_lambda = nu * log(mu);
+  real logZ;
+
+  array[2] real infiniteSequentialApproach =
+    sequential(log_lambda, nu, FIXED);
+
+  logZ = infiniteSequentialApproach[1];
 }
 
 model {
+
   vector[N] log_p;
 
-  // Priors. Adjust these to reflect substantive prior knowledge.
+  // Priors
   mu ~ gamma(1, 1);
   nu ~ gamma(0.0625, 0.25);
   zi ~ beta(1, 1);
 
+  // Zero-inflated COM-Poisson log-likelihood
   for (j in 1:N) {
-    real log_com_poisson_p;
 
-    // Log probability under the ordinary COM-Poisson component.
-    log_com_poisson_p =
-      y[j] * log_lambda - nu * lgamma(y[j] + 1) - log_Z;
+    real log_com_poisson_p =
+      log_kernel(log_lambda, nu, y[j]) - logZ;
 
-    // A zero may arise either from the structural-zero component or from
-    // the ordinary COM-Poisson component. Positive counts can only arise
-    // from the ordinary component.
     if (y[j] == 0) {
-      log_p[j] = log_mix(zi, 0, log_com_poisson_p);
+
+      log_p[j] = log_mix(
+        zi, 0, log_com_poisson_p
+      );
+
     } else {
+
       log_p[j] = log1m(zi) + log_com_poisson_p;
     }
 
-    // Use the grouped frequency as a likelihood multiplier.
     target += freq[j] * log_p[j];
   }
+}
+
+generated quantities {
+  real n = infiniteSequentialApproach[2];
 }
