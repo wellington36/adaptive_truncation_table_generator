@@ -3,8 +3,11 @@ utils/__pycache__
 __pycache__
 
 sandbox*
-test.py
 
-comp_Z_brms_fixed.cpp
-comp_Z_brms_fixed.cpp-pre
-comp_Z_brms_fixed.cpython-312-x86_64-linux-gnu.so
+figures
+results
+comp_moments_results
+hyperpoisson_numbids_results
+
+*.rds
+comp_Z_brms_fixed
